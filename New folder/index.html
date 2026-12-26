@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ask the PanuAi</title>
+<meta name="description" content="PanuAi: a free AI chat assistant that works on phones and computers.">
+<meta name="theme-color" content="#f2e6d5">
+<style>
+  :root {
+    --bg: #eef2f7;
+    --surface: #ffffff;
+    --ink: #1b2433;
+    --muted: #5b6678;
+    --line: #d5dce8;
+    --accent: #2f54eb;
+    --accent-ink: #ffffff;
+    --bot: #e3ebf7;
+    --radius: 18px;
+    --font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1522;
+      --surface: #171f31;
+      --ink: #e8edf7;
+      --muted: #97a3ba;
+      --line: #283249;
+      --accent: #7b96ff;
+      --accent-ink: #0f1522;
+      --bot: #212c45;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    line-height: 1.5;
+    display: grid;
+    place-items: center;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  }
+  .app {
+    width: min(720px, 100%);
+    height: min(820px, 100%);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    overflow: hidden;
+  }
+  header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .avatar {
+    position: relative;
+    isolation: isolate;
+    width: 44px; height: 44px;
+    flex: none;
+    border-radius: 50%;
+    display: grid; place-items: center;
+    font-weight: 700; font-size: 1.1rem;
+    color: #ffffff;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, .4);
+    box-shadow: 0 0 14px rgba(120, 100, 255, .55), inset 0 0 10px rgba(255, 255, 255, .35);
+    overflow: hidden;
+  }
+  .avatar::before {
+    content: "";
+    position: absolute;
+    inset: -30%;
+    z-index: -1;
+    background:
+      radial-gradient(circle at 30% 30%, #7df9ff 0, transparent 40%),
+      radial-gradient(circle at 70% 70%, #ff5fd2 0, transparent 45%),
+      conic-gradient(from 0deg, #5b5bff, #b347ff, #ff5fd2, #35d0ff, #5b5bff);
+    animation: orb 6s linear infinite;
+  }
+  .avatar.busy::before { animation-duration: 1.2s; }
+  @keyframes orb { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .avatar::before { animation: none; } }
+  header h1 { font-size: 1rem; margin: 0; }
+  header p { margin: 0; font-size: .8rem; color: var(--muted); }
+  #log {
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .msg {
+    max-width: 82%;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .msg.user {
+    align-self: flex-end;
+    background: linear-gradient(135deg, #4f46e5, #9333ea 55%, #db2777);
+    color: #ffffff;
+    border-bottom-right-radius: 4px;
+  }
+  .msg.bot {
+    align-self: flex-start;
+    background: var(--bot);
+    border-bottom-left-radius: 4px;
+  }
+  .loader {
+    position: fixed; inset: 0;
+    display: grid; place-items: center;
+    background: rgba(15, 21, 34, .38);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    z-index: 50;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s;
+  }
+  .loader.show { opacity: 1; pointer-events: auto; }
+  .stage { position: relative; width: 0; height: 0; }
+  .dot3d {
+    position: absolute;
+    left: -15px; top: -15px;
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 32% 28%, rgba(255, 255, 255, .95) 0, rgba(255, 255, 255, 0) 38%),
+      linear-gradient(135deg, var(--c1), var(--c2));
+    box-shadow: 0 0 18px var(--c1), inset -4px -5px 8px rgba(0, 0, 0, .28);
+    will-change: transform;
+  }
+  .dot3d:nth-child(1) { --c1: #35d0ff; --c2: #5b5bff; }
+  .dot3d:nth-child(2) { --c1: #5b5bff; --c2: #b347ff; }
+  .dot3d:nth-child(3) { --c1: #ff5fd2; --c2: #b347ff; }
+  .msg.pop { animation: bounce-in .55s ease-out both; }
+  .msg.user.pop { transform-origin: bottom right; }
+  .msg.bot.pop { transform-origin: bottom left; }
+  @keyframes bounce-in {
+    0%   { transform: scale(.6) translateY(16px); opacity: 0; }
+    55%  { transform: scale(1.07) translateY(-5px); opacity: 1; }
+    78%  { transform: scale(.97) translateY(1px); }
+    100% { transform: none; opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) { .msg.pop { animation: none; } }
+  .typing { display: inline-flex; gap: 4px; padding: 4px 0; }
+  .typing span {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--muted);
+    animation: blink 1s infinite ease-in-out;
+  }
+  .typing span:nth-child(2) { animation-delay: .15s; }
+  .typing span:nth-child(3) { animation-delay: .3s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .typing span { animation: none; } }
+  .suggestions {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    padding: 0 20px 12px;
+  }
+  .suggestions button {
+    font: inherit; font-size: .85rem;
+    background: transparent;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 6px 12px;
+    cursor: pointer;
+  }
+  .suggestions button:hover { border-color: var(--accent); }
+  form {
+    display: flex; gap: 10px;
+    padding: 12px 16px 16px;
+    border-top: 1px solid var(--line);
+  }
+  textarea {
+    flex: 1;
+    font: inherit;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 10px 14px;
+    resize: none;
+    max-height: 140px;
+  }
+  button.send {
+    font: inherit; font-weight: 600;
+    background: var(--accent);
+    color: var(--accent-ink);
+    border: 0;
+    border-radius: 14px;
+    padding: 0 20px;
+    cursor: pointer;
+  }
+  button.send:disabled { opacity: .5; cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .tools { position: relative; }
+  .msg img { display: block; max-width: 100%; max-height: 360px; margin-bottom: 6px; border-radius: 12px; }
+  .msg a.save { display: block; margin-bottom: 6px; font-size: .8rem; color: var(--accent); }
+  @media (max-width: 420px) {
+    form { gap: 6px; padding: 10px 10px 14px; }
+    form .icon { width: 36px; }
+    button.send { padding: 0 14px; }
+  }
+  header > div:nth-child(2) { min-width: 0; }
+  header p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acct { padding: 0; overflow: hidden; font-size: 1rem; font-weight: 700; }
+  .acct img { display: block; width: 32px; height: 32px; border-radius: 50%; }
+  .menu { position: absolute; top: 46px; right: 0; z-index: 8; min-width: 230px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
+  .menu .who { margin-bottom: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .menu .who b, .menu .who span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu .who span { font-size: .8rem; color: var(--muted); }
+  .menu button { display: block; width: 100%; padding: 10px; text-align: left; font: inherit; color: var(--ink); background: transparent; border: 0; border-radius: 10px; cursor: pointer; }
+  .menu button:hover { background: var(--bot); }
+  #login { z-index: 70; }
+  #splash { z-index: 80; transition: opacity .4s; }
+  #splash.done { opacity: 0; pointer-events: none; }
+  .gate .vorb { width: 120px; height: 120px; font-size: 2.2rem; cursor: default; }
+  .gate h2 { margin: 0; font-size: 1.6rem; }
+  .lsub { margin: 0; max-width: 360px; color: rgba(255, 255, 255, .8); }
+  .lmsg { margin: 0; min-height: 1.3em; color: #ffb4c8; }
+  .lfine { margin: 0; max-width: 340px; font-size: .85rem; color: rgba(255, 255, 255, .6); }
+  .bar { width: 160px; height: 4px; overflow: hidden; border-radius: 4px; background: rgba(255, 255, 255, .2); }
+  .bar span { display: block; width: 40%; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #35d0ff, #b347ff, #ff5fd2); animation: slide 1.1s ease-in-out infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  @media (prefers-reduced-motion: reduce) { .bar span { animation: none; } }
+  .voice { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; text-align: center; background: linear-gradient(160deg, #0f1522, #1d1845 55%, #321a48); color: #fff; }
+  .vend { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; width: 44px; height: 44px; border: 0; border-radius: 50%; font-size: 1.6rem; color: #fff; background: rgba(255, 255, 255, .14); cursor: pointer; }
+  .vorb { display: grid; place-items: center; position: relative; isolation: isolate; overflow: hidden; width: 170px; height: 170px; border: 0; border-radius: 50%; font: inherit; font-size: 3rem; font-weight: 700; color: #fff; cursor: pointer; text-shadow: 0 2px 8px rgba(0, 0, 0, .4); box-shadow: 0 0 50px rgba(150, 110, 255, .6), inset 0 0 24px rgba(255, 255, 255, .3); }
+  .vorb::before { content: ""; position: absolute; inset: -30%; z-index: -1; background: radial-gradient(circle at 30% 30%, #7df9ff 0, transparent 40%), radial-gradient(circle at 70% 70%, #ff5fd2 0, transparent 45%), conic-gradient(from 0deg, #5b5bff, #b347ff, #ff5fd2, #35d0ff, #5b5bff); animation: orb 8s linear infinite; }
+  .vorb.thinking::before { animation-duration: 1.2s; }
+  .vorb.listening { animation: breathe 2.2s ease-in-out infinite; }
+  .vorb.speaking { animation: talk .7s ease-in-out infinite; }
+  @keyframes breathe { 50% { transform: scale(1.06); } }
+  @keyframes talk { 0%, 100% { transform: scale(1); } 30% { transform: scale(1.1); } 60% { transform: scale(.97); } }
+  .vstatus { margin: 0; font-size: 1.1rem; font-weight: 600; }
+  .vtext { margin: 0; max-width: 560px; max-height: 28vh; overflow-y: auto; color: rgba(255, 255, 255, .8); }
+  @media (prefers-reduced-motion: reduce) { .vorb.listening, .vorb.speaking, .vorb::before, .vorb.thinking::before { animation: none; } }
+  [hidden] { display: none !important; }
+  @property --a { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+  @keyframes glow-spin { to { --a: 360deg; } }
+  .glowbox { position: relative; isolation: isolate; flex: 1; min-width: 0; padding: 2px; border-radius: 16px; background: conic-gradient(from var(--a), #35d0ff, #5b5bff, #b347ff, #ff5fd2, #35d0ff); animation: glow-spin 4s linear infinite; }
+  .glowbox::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: inherit; filter: blur(10px); opacity: .6; }
+  .glowbox textarea { display: block; width: 100%; border: 0; border-radius: 14px; }
+  @media (prefers-reduced-motion: reduce) { .glowbox { animation: none; } }
+  .app { position: relative; }
+  .tools { margin-left: auto; display: flex; gap: 2px; }
+  .icon { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border: 0; border-radius: 12px; background: transparent; color: var(--muted); font-size: 1.4rem; cursor: pointer; }
+  .icon:hover, .icon.on { color: var(--accent); background: var(--bot); }
+  .icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  form .icon { align-self: flex-end; height: 42px; }
+  .icon.mic.on { animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(219, 39, 119, .25); } }
+  @media (prefers-reduced-motion: reduce) { .icon.mic.on { animation: none; } }
+  @media (max-width: 600px) {
+    body { padding: 0; }
+    .app { width: 100%; height: 100%; border: 0; border-radius: 0; }
+    .msg { max-width: 90%; }
+  }
+  @supports (height: 100dvh) { html, body { height: 100dvh; } }
+:root { --logo: url("data:image/jpeg;base64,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"); }
+  /* ---- PanuAi brand: logo, loading screen, Astra 1.0 news ---- */
+  .logo { background: var(--logo) center / cover no-repeat; border-radius: 50%; flex: none; }
+  .avatar { background: var(--logo) center / cover no-repeat; font-size: 0; color: transparent; text-shadow: none; box-shadow: 0 0 0 1px var(--line), 0 2px 8px rgba(16, 42, 43, .2); }
+  .avatar::before { display: none; }
+  .avatar.busy { animation: avpulse 1.3s ease-in-out infinite; }
+  @keyframes avpulse { 50% { box-shadow: 0 0 0 1px var(--line), 0 0 0 6px rgba(156, 209, 197, .55); } }
+  .gate { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; overflow: hidden; background: #f2e6d5; color: #102a2b; }
+  .gate::before { content: ""; position: fixed; inset: -25%; z-index: 0; pointer-events: none; background: radial-gradient(circle at 12% 10%, #eabdc3 0, transparent 34%), radial-gradient(circle at 90% 6%, #f8e7be 0, transparent 36%), radial-gradient(circle at 4% 62%, #d3c5db 0, transparent 30%), radial-gradient(circle at 52% 104%, #9cd1c5 0, transparent 38%), radial-gradient(circle at 104% 72%, #baced9 0, transparent 28%); animation: floaty 20s ease-in-out infinite alternate; }
+  @keyframes floaty { to { transform: translate3d(3%, -2%, 0) scale(1.08) rotate(3deg); } }
+  .gate > * { position: relative; z-index: 1; }
+  .gate h2 { margin: 0; font-size: 1.7rem; letter-spacing: -.01em; }
+  .gate .lsub { color: rgba(16, 42, 43, .75); }
+  .gate .lmsg { color: #b3261e; }
+  .gate .lfine { color: rgba(16, 42, 43, .6); }
+  .gate .gbtn { color: #f2e6d5; background: #102a2b; }
+  .gate .pbar { background: rgba(16, 42, 43, .12); }
+  .gate .pbar i { background: #102a2b; }
+  .gl { width: 88px; height: 88px; box-shadow: 0 8px 24px rgba(16, 42, 43, .22); }
+  #setup { z-index: 70; }
+  #splash { z-index: 80; transition: opacity .6s ease, transform .6s ease; }
+  #splash.done { opacity: 0; transform: scale(1.03); pointer-events: none; }
+  .sp-logo { position: relative; width: 132px; height: 132px; display: grid; place-items: center; animation: sp-in .8s cubic-bezier(.2, .8, .2, 1) both; }
+  .sp-logo .logo { width: 96px; height: 96px; box-shadow: 0 10px 30px rgba(16, 42, 43, .22); }
+  .sp-logo svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .sp-logo circle { fill: none; stroke-width: 3; }
+  .sp-logo .rtrack { stroke: rgba(16, 42, 43, .12); }
+  .sp-logo .rfill { stroke: #102a2b; stroke-linecap: round; stroke-dasharray: 339.292; stroke-dashoffset: 339.292; transition: stroke-dashoffset .25s linear; }
+  .sp-name { margin-top: 10px; font-size: 1.9rem; font-weight: 700; letter-spacing: -.02em; animation: sp-up .8s .15s both; }
+  .sp-ver { padding: 3px 10px; font-size: .72rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; border: 1px solid rgba(16, 42, 43, .25); border-radius: 999px; animation: sp-up .8s .25s both; }
+  .sp-msg { margin: 18px 0 0; min-height: 1.3em; font-size: .9rem; color: rgba(16, 42, 43, .7); animation: sp-up .8s .35s both; }
+  .sp-foot { position: absolute; bottom: max(22px, env(safe-area-inset-bottom)); margin: 0; font-size: .75rem; letter-spacing: .08em; color: rgba(16, 42, 43, .5); }
+  @keyframes sp-in { from { opacity: 0; transform: scale(.8); } to { opacity: 1; transform: none; } }
+  @keyframes sp-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  #news { z-index: 72; justify-content: flex-start; overflow-y: auto; padding: max(28px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); }
+  .ninner { width: 100%; max-width: 460px; margin: auto; display: flex; flex-direction: column; gap: 14px; text-align: left; animation: sp-up .6s both; }
+  .nhead { display: flex; align-items: center; gap: 10px; }
+  .nhead .logo { width: 40px; height: 40px; box-shadow: 0 2px 8px rgba(16, 42, 43, .2); }
+  .nhead b { font-size: 1.05rem; }
+  .nbadge { margin-left: auto; padding: 4px 11px; font-size: .7rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #f2e6d5; background: #102a2b; border-radius: 999px; }
+  #news h2 { margin: 6px 0 0; font-size: 2.1rem; line-height: 1.1; }
+  .nsub { margin: 0 0 4px; font-size: .95rem; color: rgba(16, 42, 43, .65); }
+  .nlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .nlist li { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; background: rgba(255, 255, 255, .62); border: 1px solid rgba(16, 42, 43, .08); border-radius: 16px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: sp-up .6s both; }
+  .nic { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 12px; }
+  .nic svg { width: 20px; height: 20px; fill: none; stroke: #102a2b; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .nlist b { display: block; font-size: .95rem; }
+  .nlist .nd { display: block; margin-top: 2px; font-size: .85rem; line-height: 1.45; color: rgba(16, 42, 43, .72); }
+  .nbtns { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+  .nprimary, .nsecondary { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 54px; font: inherit; font-weight: 600; border-radius: 16px; cursor: pointer; }
+  .nprimary { color: #f2e6d5; background: #102a2b; border: 0; }
+  .nprimary:hover { background: #1d4a4c; }
+  .nprimary svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .nsecondary { color: #102a2b; background: transparent; border: 1.5px solid rgba(16, 42, 43, .35); }
+  .nsecondary:hover { background: rgba(16, 42, 43, .06); }
+  .nfine { margin: 0; text-align: center; font-size: .8rem; color: rgba(16, 42, 43, .55); }
+  @media (prefers-reduced-motion: reduce) {
+    .gate::before, .sp-logo, .sp-name, .sp-ver, .sp-msg, .ninner, .nlist li, .avatar.busy { animation: none; }
+    #splash { transition: opacity .3s; }
+    #splash.done { transform: none; }
+  }
+  /* ---- Voice orb: a moving sky ---- */
+  #voiceOverlay { background: linear-gradient(165deg, #3a3d43, #25282d 70%); }
+  .vorb { background: radial-gradient(130% 110% at 35% 8%, #fefef4 0, #f6fcf8 35%, #e2f5f7 62%, #cce9f8 86%); box-shadow: 0 0 70px rgba(110, 180, 255, .38), inset 0 8px 22px rgba(255, 255, 255, .7), inset 0 -22px 34px rgba(60, 140, 255, .28); }
+  .vorb::before { content: ""; position: absolute; inset: auto; left: -35%; top: 54%; width: 170%; height: 100%; z-index: 0; border-radius: 46%; background: linear-gradient(180deg, #8cc6ff 0, #59a9fe 40%, #52a6fe 100%); box-shadow: 0 -12px 22px 4px rgba(204, 233, 248, .85); animation: skywave 7s ease-in-out infinite alternate; }
+  .vorb .w2 { left: -45%; top: 64%; width: 190%; height: 100%; z-index: 0; border-radius: 44%; background: linear-gradient(180deg, #7cbcff 0, #52a6fe 100%); filter: none; box-shadow: 0 -10px 18px 2px rgba(150, 200, 250, .6); animation: skywave 9s ease-in-out infinite alternate-reverse; }
+  .vorb i { position: absolute; z-index: 1; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 255, .95), rgba(255, 255, 255, 0)); filter: blur(5px); }
+  .vorb .c1 { width: 72%; height: 36%; top: 6%; left: -12%; animation: cloudA 9s ease-in-out infinite alternate; }
+  .vorb .c2 { width: 62%; height: 30%; top: 24%; right: -14%; animation: cloudB 11s ease-in-out infinite alternate; }
+  .vorb .c3 { width: 52%; height: 26%; top: 42%; left: 8%; opacity: .85; animation: cloudA 13s ease-in-out infinite alternate-reverse; }
+  .vorb::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 30% 14%, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 42%); }
+  .vorb.thinking::before, .vorb.thinking .w2 { animation-duration: 1.3s; }
+  .vorb.speaking::before, .vorb.speaking .w2 { animation-duration: 1.7s; }
+  @keyframes skywave { 0% { transform: translate(-7%, 2%) rotate(-5deg); border-radius: 46% 54% 50% 50% / 56% 44% 56% 44%; } 100% { transform: translate(7%, -5%) rotate(6deg); border-radius: 55% 45% 52% 48% / 44% 56% 44% 56%; } }
+  @keyframes cloudA { to { transform: translate(30%, 8%) scale(1.15); } }
+  @keyframes cloudB { to { transform: translate(-32%, -5%) scale(1.1); } }
+  @media (prefers-reduced-motion: reduce) { .vorb::before, .vorb .w2, .vorb i { animation: none; } }
+</style>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div class="avatar" id="avatar" aria-hidden="true">P</div>
+      <div>
+        <h1>Ask the PanuAi</h1>
+        <p id="sub">Made by PanuAi</p>
+      </div>
+      <div class="tools">
+        <button class="icon" id="speakBtn" type="button" aria-label="Read answers aloud" aria-pressed="false" title="Read answers aloud"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/></svg></button>
+        <button class="icon acct" id="acctBtn" type="button" aria-label="Account" aria-haspopup="true" aria-expanded="false"></button>
+        <div class="menu" id="acctMenu" hidden>
+          <div class="who"><b id="acctName"></b><span id="acctEmail"></span></div>
+          <button type="button" id="otherBtn">Use another account</button>
+          <button type="button" id="offBtn">Download offline AI (large, about 1 GB)</button>
+          <button type="button" id="prefBtn">On-device AI first: off</button>
+          <button type="button" id="outBtn">Sign out</button>
+        </div>
+      </div>
+    </header>
+
+    <div id="log" role="log" aria-live="polite">
+      <div class="msg bot">Hi! Ask me anything, or pick a suggestion below.</div>
+    </div>
+
+    <div>
+      <div class="suggestions" id="suggestions">
+        <button type="button">Explain what an AI model is</button>
+        <button type="button">Write a short poem</button>
+        <button type="button">Give me a study plan</button>
+      </div>
+      <form id="form">
+        <div class="glowbox">
+          <textarea id="input" rows="1" placeholder="Type a message" aria-label="Message"></textarea>
+        </div>
+        <button class="icon mic" id="micBtn" type="button" aria-label="Speak your message" title="Speak your message"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <button class="icon" id="voiceBtn" type="button" aria-label="Start voice chat" title="Voice chat" hidden><svg viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 11v2"/></svg></button>
+        <button class="send" id="send" type="submit">Send</button>
+      </form>
+    </div>
+  </main>
+
+  <div class="gate" id="splash" role="status" aria-label="Loading PanuAi">
+    <div class="sp-logo">
+      <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="rtrack" cx="60" cy="60" r="54"/><circle class="rfill" id="ringFill" cx="60" cy="60" r="54"/></svg>
+      <div class="logo" role="img" aria-label="PanuAi logo"></div>
+    </div>
+    <div class="sp-name">PanuAi</div>
+    <div class="sp-ver">Astra 1.0</div>
+    <p class="sp-msg" id="splashMsg">Starting PanuAi</p>
+    <p class="sp-foot">Made by PanuAi</p>
+  </div>
+
+  <div class="voice gate" id="login" hidden>
+    <div class="logo gl" role="img" aria-label="PanuAi logo"></div>
+    <h2>Welcome to PanuAi</h2>
+    <p class="lsub">Sign in with Google to start chatting. New here? Your PanuAi account is created the first time you sign in.</p>
+    <div id="gbtn"></div>
+    <p class="lmsg" id="loginMsg" role="status"></p>
+    <p class="lfine">To use a different account, choose it in the Google window and pick "Use another account".</p>
+  </div>
+
+  <div class="gate" id="news" role="dialog" aria-modal="true" aria-label="Astra 1.0 update news" hidden>
+    <div class="ninner">
+      <div class="nhead"><div class="logo" role="img" aria-label="PanuAi logo"></div><b>PanuAi</b><span class="nbadge">Astra 1.0</span></div>
+      <h2>Meet Astra 1.0</h2>
+      <p class="nsub">What’s new in PanuAi · 24 December 2026</p>
+      <ul class="nlist" id="nlist"></ul>
+      <div class="nbtns">
+        <button class="nprimary" id="newsVoice" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Start voice</button>
+        <button class="nsecondary" id="newsChat" type="button">Open chat</button>
+      </div>
+      <p class="nfine">Use headphones for the best voice results.</p>
+    </div>
+  </div>
+
+  <div class="voice" id="voiceOverlay" role="dialog" aria-modal="true" aria-label="Voice chat" hidden>
+    <button class="vend" id="vEnd" type="button" aria-label="End voice chat">&times;</button>
+    <button class="vorb idle" id="vOrb" type="button" aria-label="Tap to talk"><i class="w2"></i><i class="c1"></i><i class="c2"></i><i class="c3"></i></button>
+    <p class="vstatus" id="vStatus" aria-live="polite"></p>
+    <p class="vtext" id="vText"></p>
+  </div>
+
+  <div class="loader" id="loader" role="status" aria-label="Waiting for the answer">
+    <div class="stage">
+      <span class="dot3d"></span>
+      <span class="dot3d"></span>
+      <span class="dot3d"></span>
+    </div>
+  </div>
+
+<script>
+  const log = document.getElementById('log');
+  const form = document.getElementById('form');
+  const input = document.getElementById('input');
+  const send = document.getElementById('send');
+  const suggestions = document.getElementById('suggestions');
+  const avatar = document.getElementById('avatar');
+  const loader = document.getElementById('loader');
+  const dots3d = Array.from(document.querySelectorAll('.dot3d'));
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let loaderFrame = null, loaderStart = 0, loaderHideTimer = null;
+
+  // Three spheres orbit the centre on a tilted circle; perspective makes the near ones bigger.
+  function drawDots(t) {
+    const R = 54, tilt = 0.95, dist = 260;
+    dots3d.forEach((d, i) => {
+      const th = t * (2 * Math.PI / 1.5) + i * 2 * Math.PI / 3; // one lap every 1.5 seconds
+      const x = R * Math.cos(th);
+      const zr = R * Math.sin(th);
+      const y = -zr * Math.sin(tilt);
+      const z = zr * Math.cos(tilt);
+      const s = dist / (dist - z);
+      d.style.transform = 'translate(' + (x * s) + 'px,' + (y * s) + 'px) scale(' + s + ')';
+      d.style.zIndex = String(Math.round(z + 100));
+      d.style.opacity = String(Math.min(1, 0.65 + (s - 0.89) * 1.4));
+    });
+  }
+  function loaderTick(now) {
+    drawDots((now - loaderStart) / 1000);
+    loaderFrame = requestAnimationFrame(loaderTick);
+  }
+  function showLoader() {
+    clearTimeout(loaderHideTimer);
+    cancelAnimationFrame(loaderFrame);
+    loader.classList.add('show');
+    loaderStart = performance.now();
+    drawDots(0);
+    if (!reduceMotion) loaderFrame = requestAnimationFrame(loaderTick);
+  }
+  function hideLoader() {
+    loader.classList.remove('show');
+    loaderHideTimer = setTimeout(() => cancelAnimationFrame(loaderFrame), 250);
+  }
+
+  // Keeps the conversation so the AI can see earlier turns.
+  const history = [];
+  let speakOn = false;
+
+  function addMessage(text, who, image) {
+    const el = document.createElement('div');
+    el.className = 'msg ' + who + ' pop';
+    if (image) {
+      const im = document.createElement('img');
+      im.src = image;
+      im.alt = 'Image made by PanuAi';
+      el.appendChild(im);
+      const a = document.createElement('a');
+      a.className = 'save';
+      a.href = image;
+      a.download = 'panuai-image.jpg';
+      a.textContent = 'Save image';
+      el.appendChild(a);
+    }
+    if (text) el.appendChild(document.createTextNode(text));
+    log.appendChild(el);
+    log.scrollTop = log.scrollHeight;
+    return el;
+  }
+
+  // Asks the server first (online, the default). If the internet or the server is down, the on-device AI answers.
+  async function getReply(messages) {
+    // "On-device AI first": answers come from this device, so no server limit can ever stop PanuAi.
+    if (preferLocal() && hasLocal() && navigator.gpu) {
+      try { return await localReply(messages); } catch (e) { /* if the device cannot run it, ask the server instead */ }
+    }
+    if (navigator.onLine === false || offlineMode) return localReply(messages);
+    let res;
+    try {
+      res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages })
+      });
+    } catch (e) {
+      if (hasLocal()) return localReply(messages);
+      throw { message: 'No internet connection. While you are online, choose "Download offline AI" in the account menu so PanuAi can answer offline.' };
+    }
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) setTimeout(() => location.reload(), 1800);
+    if (res.status >= 500 && hasLocal()) return localReply(messages);
+    if (res.status === 429 && data.fallback && hasLocal()) return localReply(messages); // today's limit reached
+    if (!res.ok) {
+      const limited = res.status === 429 || res.status >= 500;
+      throw { message: (data.error || 'Something went wrong.') + (limited && !hasLocal() ? ' To never be stopped by limits, download the offline AI from your profile menu.' : '') };
+    }
+    setSub(null);
+    return data.reply;
+  }
+
+  async function handleSend(text) {
+    text = text.trim();
+    if (!text || send.disabled) return;
+    suggestions.hidden = true;
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    addMessage(text, 'user');
+    history.push({ role: 'user', content: text });
+    input.value = '';
+    input.style.height = 'auto';
+    send.disabled = true;
+    avatar.classList.add('busy');
+
+    showLoader();
+    const minWait = new Promise(r => setTimeout(r, 1500));
+    let answer, spoken = '', answerImage = null;
+
+    try {
+      const job = isImageRequest(text) ? makeImage(text) : getReply(history, () => {});
+      const [out] = await Promise.all([job, minWait]);
+      const reply = typeof out === 'string' ? out : out.text;
+      if (typeof out !== 'string') answerImage = out.image;
+      answer = reply;
+      history.push({ role: 'assistant', content: reply });
+      spoken = reply;
+    } catch (err) {
+      await minWait;
+      history.pop();
+      answer = (err && err.message) || 'Could not reach the server. Check your connection and send your message again.';
+    }
+    hideLoader();
+    addMessage(answer, 'bot', answerImage);
+    speak(spoken);
+    send.disabled = false;
+    avatar.classList.remove('busy');
+    log.scrollTop = log.scrollHeight;
+    input.focus();
+  }
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    handleSend(input.value);
+  });
+
+  // Enter sends, Shift+Enter adds a new line.
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend(input.value);
+    }
+  });
+
+  // Grow the box as the person types.
+  input.addEventListener('input', () => {
+    input.style.height = 'auto';
+    input.style.height = input.scrollHeight + 'px';
+  });
+
+  suggestions.addEventListener('click', e => {
+    if (e.target.tagName === 'BUTTON') handleSend(e.target.textContent);
+  });
+
+  // ---------- voice ----------
+  const micBtn = document.getElementById('micBtn');
+  const speakBtn = document.getElementById('speakBtn');
+  function pref(k, v) {
+    try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {}
+    return null;
+  }
+
+  // Speak your message (needs a browser with speech recognition, such as Chrome, Edge or Safari).
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null;
+  if (!SR) {
+    micBtn.hidden = true;
+  } else {
+    micBtn.addEventListener('click', () => {
+      if (rec) { rec.stop(); return; }
+      rec = new SR();
+      rec.lang = navigator.language || 'en-US';
+      rec.interimResults = true;
+      const base = input.value ? input.value + ' ' : '';
+      rec.onresult = e => {
+        input.value = base + Array.from(e.results).map(r => r[0].transcript).join('');
+        input.dispatchEvent(new Event('input'));
+      };
+      rec.onend = () => { rec = null; micBtn.classList.remove('on'); };
+      rec.onerror = () => {};
+      micBtn.classList.add('on');
+      rec.start();
+    });
+  }
+
+  // Read answers aloud.
+  function speak(text) {
+    if (!speakOn || !text || !('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = navigator.language || 'en-US';
+    speechSynthesis.speak(u);
+  }
+  if (!('speechSynthesis' in window)) {
+    speakBtn.hidden = true;
+  } else {
+    speakOn = pref('panuai.speak') === '1';
+    speakBtn.classList.toggle('on', speakOn);
+    speakBtn.setAttribute('aria-pressed', String(speakOn));
+    speakBtn.addEventListener('click', () => {
+      speakOn = !speakOn;
+      pref('panuai.speak', speakOn ? '1' : '0');
+      speakBtn.classList.toggle('on', speakOn);
+      speakBtn.setAttribute('aria-pressed', String(speakOn));
+      if (!speakOn) speechSynthesis.cancel();
+    });
+  }
+
+  // Voice chat input on the website: browser speech recognition, restarted every turn.
+  let vrec = null;
+  const voiceIO = {
+    available: !!SR,
+    start(onText, onEnd, onError) {
+      try {
+        vrec = new SR();
+        vrec.lang = navigator.language || 'en-US';
+        vrec.continuous = false; // one phrase per turn: the most reliable on phones
+        vrec.interimResults = true;
+        vrec.onresult = e => onText(Array.from(e.results).map(r => r[0].transcript).join(''));
+        vrec.onend = () => { vrec = null; onEnd(); };
+        vrec.onerror = e => { if (e.error !== 'aborted') onError(e.error); };
+        vrec.start();
+        return true;
+      } catch (e) { vrec = null; return false; }
+    },
+    endTurn() { if (vrec) { vrec.onend = null; vrec.stop(); vrec = null; } },
+    abort() { if (vrec) { vrec.onend = null; vrec.abort(); vrec = null; } }
+  };
+  // Shown when this browser cannot listen: explains instead of failing silently.
+  function voiceFallback() { addMessage(VOICE_HELP, 'bot'); }
+
+  // ---------- voice chat (hands-free, back and forth) ----------
+  const voiceBtn = document.getElementById('voiceBtn');
+  const vo = document.getElementById('voiceOverlay');
+  const vOrb = document.getElementById('vOrb');
+  const vStatus = document.getElementById('vStatus');
+  const vText = document.getElementById('vText');
+  let voiceState = 'off', voiceTimer = null, heard = '';
+  voiceBtn.hidden = false; // always visible: if voice is not possible here, it explains what to do instead
+
+  function setVoice(state, status) {
+    voiceState = state;
+    vOrb.className = 'vorb ' + state;
+    vStatus.textContent = status;
+  }
+  function voiceError(err) {
+    if (err && err.code === 'rate_limited') return 'Too many requests. Wait a moment, then tap the circle.';
+    return (err && err.message) || 'Something went wrong. Tap the circle to try again.';
+  }
+  // Devanagari text is read in Hindi or Marathi; everything else in the device language.
+  function langOf(text) {
+    if (/[\u0900-\u097F]/.test(text)) return /\u0933/.test(text) ? 'mr-IN' : 'hi-IN';
+    return navigator.language || 'en-US';
+  }
+  // Prefers a male-sounding voice. Which voices exist depends on the device.
+  function pickVoice(lang) {
+    const vs = ('speechSynthesis' in window) ? speechSynthesis.getVoices() : [];
+    const base = lang.slice(0, 2).toLowerCase();
+    const same = vs.filter(v => v.lang.toLowerCase().startsWith(base));
+    const maleName = /\b(male|david|mark|james|george|daniel|alex|fred|aaron|guy|ryan|eric|matthew|thomas|hemant|manohar|prabhat|ravi|rishi)\b/i;
+    const male = same.find(v => maleName.test(v.name) && !/female/i.test(v.name));
+    return male ? { voice: male, male: true } : { voice: same[0] || null, male: false };
+  }
+  function speakText(text) {
+    return new Promise(resolve => {
+      if (!('speechSynthesis' in window)) return resolve();
+      speechSynthesis.cancel();
+      const lang = langOf(text);
+      const picked = pickVoice(lang);
+      const parts = text.match(/[^.!?\u0964\n]+[.!?\u0964]*\s*/g) || [text];
+      let i = 0;
+      const next = () => {
+        if (voiceState !== 'speaking' || i >= parts.length) return resolve();
+        const u = new SpeechSynthesisUtterance(parts[i++]);
+        u.lang = lang;
+        if (picked.voice) u.voice = picked.voice;
+        u.pitch = picked.male ? 1 : 0.8;
+        u.onend = next;
+        u.onerror = () => resolve();
+        speechSynthesis.speak(u);
+      };
+      next();
+    });
+  }
+
+  function listenTurn() {
+    if (voiceState === 'off') return;
+    heard = '';
+    vText.textContent = '';
+    setVoice('listening', 'Listening\u2026');
+    if (!voiceIO.start(onHeard, onListenEnd, onListenError)) onListenError('start');
+  }
+  function onHeard(t) {
+    if (voiceState !== 'listening') return;
+    heard = t;
+    vText.textContent = t;
+    clearTimeout(voiceTimer);
+    if (t.trim()) voiceTimer = setTimeout(finishTurn, 1500); // a pause means you are done talking
+  }
+  const VOICE_ERRORS = {
+    'not-allowed': 'The microphone is blocked, or was just being allowed. Allow the microphone for this page, then tap the circle. If the page reloaded, tap Start voice again.',
+    'service-not-allowed': 'Voice recognition is blocked on this device. Allow the microphone for this page, then tap the circle.',
+    'not_granted': 'The microphone was switched off for this page. Allow it from the page\u2019s permissions, then tap the circle.',
+    'dismissed': 'The microphone question was closed. Tap the circle and choose Allow.',
+    'audio-capture': 'No microphone was found. Check your device, then tap the circle.',
+    'no-speech': 'I did not hear anything. Tap the circle and try again.',
+    'network': 'Voice recognition needs an internet connection. Check it, then tap the circle.',
+    'language-not-supported': 'Your device language is not supported for voice. Try Chrome, or change the device language.',
+    'unavailable': 'Voice is not available in this view. Open the page in Chrome, or use your keyboard\u2019s microphone to speak.',
+    'start': 'Voice could not start here. Tap the circle to try again, or use your keyboard\u2019s microphone to speak.'
+  };
+  function onListenError(code) {
+    if (voiceState === 'off') return;
+    clearTimeout(voiceTimer);
+    vText.textContent = VOICE_ERRORS[code] || VOICE_ERRORS.start;
+    setVoice('idle', 'Tap the circle to talk');
+  }
+  function onListenEnd() {
+    if (voiceState !== 'listening') return;
+    if (heard.trim()) finishTurn(); else setVoice('idle', 'Tap the circle to talk');
+  }
+  async function finishTurn() {
+    clearTimeout(voiceTimer);
+    if (voiceState !== 'listening') return;
+    const text = heard.trim();
+    voiceIO.endTurn();
+    if (!text) { setVoice('idle', 'Tap the circle to talk'); return; }
+    setVoice('thinking', 'Thinking\u2026');
+    suggestions.hidden = true;
+    addMessage(text, 'user');
+    history.push({ role: 'user', content: text });
+    let reply;
+    try {
+      reply = await getReply(history, () => {});
+      history.push({ role: 'assistant', content: reply });
+    } catch (err) {
+      history.pop();
+      if (voiceState === 'off') return;
+      vText.textContent = voiceError(err);
+      setVoice('idle', 'Tap the circle to talk');
+      return;
+    }
+    addMessage(reply, 'bot');
+    if (voiceState === 'off') return;
+    vText.textContent = reply;
+    setVoice('speaking', 'Speaking\u2026');
+    await speakText(reply);
+    if (voiceState === 'speaking') listenTurn(); // keep the conversation going
+  }
+  function openVoice() {
+    if (!voiceIO.available) { voiceFallback(); return; }
+    if ('speechSynthesis' in window) {
+      speechSynthesis.getVoices();
+      // Phones only let a page speak after a tap, so unlock speaking now with a silent word.
+      try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
+    }
+    vo.hidden = false;
+    vText.textContent = '';
+    voiceState = 'idle';
+    listenTurn(); // runs inside the click so the browser allows the microphone
+  }
+  function closeVoice() {
+    clearTimeout(voiceTimer);
+    setVoice('off', '');
+    voiceIO.abort();
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    vo.hidden = true;
+    voiceBtn.focus();
+  }
+  // Tap the circle: interrupt the AI, send what you said now, or start talking again.
+  vOrb.addEventListener('click', () => {
+    if (voiceState === 'speaking') {
+      setVoice('idle', '');
+      if ('speechSynthesis' in window) speechSynthesis.cancel();
+      listenTurn();
+    } else if (voiceState === 'listening') {
+      finishTurn();
+    } else if (voiceState === 'idle') {
+      listenTurn();
+    }
+  });
+  voiceBtn.addEventListener('click', openVoice);
+  document.getElementById('vEnd').addEventListener('click', closeVoice);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !vo.hidden) closeVoice(); });
+
+  // ---------- loading screen and Google sign-in ----------
+  const byId = id => document.getElementById(id);
+  const splash = byId('splash'), login = byId('login'), loginMsg = byId('loginMsg');
+  const appEl = document.querySelector('.app');
+  const acctBtn = byId('acctBtn'), acctMenu = byId('acctMenu');
+  let googleReady = false;
+  appEl.inert = true; // the chat stays locked until someone is signed in
+
+  function waitFor(test, ms) {
+    return new Promise((resolve, reject) => {
+      const t0 = Date.now();
+      (function tick() {
+        if (test()) return resolve();
+        if (Date.now() - t0 > ms) return reject(new Error('timeout'));
+        setTimeout(tick, 100);
+      })();
+    });
+  }
+  async function initGoogle() {
+    if (googleReady) return;
+    try {
+      const cfg = await (await fetch('/api/config')).json();
+      await waitFor(() => window.google && google.accounts && google.accounts.id, 10000);
+      google.accounts.id.initialize({ client_id: cfg.googleClientId, callback: onCredential });
+      google.accounts.id.renderButton(byId('gbtn'), { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', width: 280 });
+      googleReady = true;
+    } catch (e) {
+      loginMsg.textContent = 'Could not load Google sign-in. Check your connection and refresh the page.';
+    }
+  }
+  async function onCredential(resp) {
+    loginMsg.textContent = 'Signing you in\u2026';
+    try {
+      const r = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credential: resp.credential })
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error);
+      loginMsg.textContent = '';
+      showApp(data.user);
+    } catch (e) {
+      loginMsg.textContent = e.message || 'Sign-in failed. Please try again.';
+    }
+  }
+  function renderAccount(u) {
+    acctBtn.textContent = '';
+    if (u.picture) {
+      const im = document.createElement('img');
+      im.src = u.picture;
+      im.alt = '';
+      im.referrerPolicy = 'no-referrer';
+      acctBtn.appendChild(im);
+    } else {
+      acctBtn.textContent = (u.name || u.email || '?').charAt(0).toUpperCase();
+    }
+    acctBtn.setAttribute('aria-label', 'Account: ' + u.email);
+    byId('acctName').textContent = u.name;
+    byId('acctEmail').textContent = u.email;
+  }
+  function showApp(user) {
+    renderAccount(user);
+    login.hidden = true;
+    signedIn = true;
+    showNews();
+  }
+  function showLogin() {
+    appEl.inert = true;
+    login.hidden = false;
+    initGoogle();
+  }
+  async function signOut() {
+    try { await fetch('/api/logout', { method: 'POST' }); } catch (e) {}
+    try { google.accounts.id.disableAutoSelect(); } catch (e) {}
+    location.reload(); // clears the chat so the next account starts fresh
+  }
+  acctBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    acctMenu.hidden = !acctMenu.hidden;
+    acctBtn.setAttribute('aria-expanded', String(!acctMenu.hidden));
+  });
+  document.addEventListener('click', () => { acctMenu.hidden = true; acctBtn.setAttribute('aria-expanded', 'false'); });
+  byId('outBtn').addEventListener('click', signOut);
+  byId('otherBtn').addEventListener('click', signOut);
+
+  async function boot() {
+    const minWait = runSplash(2400); // loading screen with stage messages
+    let user = null, unreachable = false;
+    try {
+      const r = await fetch('/api/session');
+      if (r.ok) user = (await r.json()).user;
+    } catch (e) { unreachable = true; }
+    await minWait;
+    if (user) showApp(user); else if (unreachable) showOffline(); else showLogin();
+    finishSplash();
+  }
+
+  // ---------- offline backup: a small AI that runs on this device ----------
+  const WEBLLM = 'https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.86/+esm';
+  const LOCAL_MODEL = 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC';
+  const LOCAL_SYSTEM = 'You are PanuAi, a friendly assistant running offline on this device. Keep answers short and use plain text. Reply in the same language the person writes in.';
+  const subEl = document.getElementById('sub');
+  let localEngine = null, localLoading = null, offlineMode = false;
+
+  function setSub(t) { subEl.textContent = t || 'Made by PanuAi'; }
+  function hasLocal() {
+    try { return localStorage.getItem('panuai.local') === '1'; } catch (e) { return false; }
+  }
+  function loadLocal(onProgress) {
+    if (localEngine) return Promise.resolve(localEngine);
+    if (!localLoading) {
+      localLoading = (async () => {
+        if (!navigator.gpu) throw { message: 'Offline AI needs WebGPU. Try the latest Chrome on a computer or a recent Android phone.' };
+        let webllm;
+        try { webllm = await import(WEBLLM); }
+        catch (e) { throw { message: 'Could not load the offline AI engine. Check your connection and try again.' }; }
+        try {
+          localEngine = await webllm.CreateMLCEngine(LOCAL_MODEL, { initProgressCallback: p => onProgress && onProgress(p) });
+        } catch (e) { throw { message: 'The offline AI could not start on this device.' }; }
+        try { localStorage.setItem('panuai.local', '1'); } catch (e) {}
+        return localEngine;
+      })();
+      localLoading.then(() => { localLoading = null; }, () => { localLoading = null; });
+    }
+    return localLoading;
+  }
+  async function localReply(messages) {
+    const label = offlineMode ? 'Offline mode: on-device AI' : (preferLocal() ? 'On-device AI \u00b7 no limits' : 'Using the on-device AI (connection problem)');
+    setSub(label);
+    if (!hasLocal()) throw { message: 'The offline AI is not downloaded yet. Connect to the internet and choose "Download offline AI" in the account menu.' };
+    const engine = await loadLocal(p => setSub('Waking up the offline AI\u2026 ' + Math.round((p.progress || 0) * 100) + '%'));
+    setSub(label);
+    const out = await engine.chat.completions.create({
+      messages: [{ role: 'system', content: LOCAL_SYSTEM }].concat(messages.slice(-10).map(m => ({ role: m.role, content: m.content }))),
+      max_tokens: 600,
+      temperature: 0.7
+    });
+    return out.choices[0].message.content;
+  }
+  document.getElementById('offBtn').addEventListener('click', async () => {
+    if (localEngine) { setSub('Offline AI is ready \u2713'); setTimeout(() => setSub(null), 3000); return; }
+    setSub('Downloading offline AI\u2026 0%');
+    try {
+      await loadLocal(p => setSub('Downloading offline AI\u2026 ' + Math.round((p.progress || 0) * 100) + '%'));
+      setSub('Offline AI is ready \u2713');
+    } catch (e) {
+      setSub((e && e.message) || 'Download failed. Try again.');
+    }
+    setTimeout(() => setSub(null), 6000);
+  });
+
+  function preferLocal() {
+    try { return localStorage.getItem('panuai.prefLocal') === '1'; } catch (e) { return false; }
+  }
+  const prefBtn = document.getElementById('prefBtn');
+  function paintPref() { prefBtn.textContent = 'On-device AI first: ' + (preferLocal() ? 'on' : 'off'); }
+  paintPref();
+  prefBtn.addEventListener('click', () => {
+    if (!hasLocal() && !preferLocal()) {
+      setSub('Download the offline AI first, then turn this on.');
+      setTimeout(() => setSub(null), 5000);
+      return;
+    }
+    try { localStorage.setItem('panuai.prefLocal', preferLocal() ? '0' : '1'); } catch (e) {}
+    paintPref();
+  });
+
+  // No internet and no server: open the chat without sign-in and use the on-device AI.
+  function showOffline() {
+    offlineMode = true;
+    login.hidden = true;
+    acctBtn.hidden = true;
+    showNews();
+    setSub('Offline mode: on-device AI');
+    if (!hasLocal()) addMessage('You are offline, and the offline AI has not been downloaded on this device yet. Connect to the internet, sign in, and choose "Download offline AI" in the account menu.', 'bot');
+    window.addEventListener('online', () => location.reload());
+  }
+
+  // Lets the page itself open without internet.
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+
+  // ---------- make pictures ----------
+  // A message that says make / generate / create / draw together with a picture word, or starts with /image.
+  function isImageRequest(t) {
+    if (/^\s*\/image\b/i.test(t)) return true;
+    const verb = /\b(make|generate|create|draw)\b/i.test(t) || /(\u092c\u0928\u093e\u0913|\u092c\u0928\u093e\u0907\u090f|\u092c\u0928\u093e\u090f\u0902|\u092c\u0928\u0935|\u0924\u092f\u093e\u0930)/.test(t);
+    const noun = /\b(image|images|picture|pictures|photo|pic|drawing|illustration|logo|wallpaper|poster|painting|sketch|artwork)\b/i.test(t) || /(\u091a\u093f\u0924\u094d\u0930|\u092b\u094b\u091f\u094b|\u0907\u092e\u0947\u091c|\u0924\u0938\u094d\u0935\u0940\u0930)/.test(t);
+    return verb && noun;
+  }
+  async function makeImage(text) {
+    if (navigator.onLine === false || offlineMode) throw { message: 'Making pictures needs an internet connection.' };
+    let res;
+    try {
+      res = await fetch('/api/image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: text.replace(/^\s*\/image\b/i, '').trim() || text })
+      });
+    } catch (e) {
+      throw { message: 'Could not reach the server. Check your connection and try again.' };
+    }
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) setTimeout(() => location.reload(), 1800);
+    if (!res.ok) throw { message: data.error || 'The picture could not be made. Try again.' };
+    return { text: 'Here is your picture. Tell me what to change and I will make another.', image: 'data:image/jpeg;base64,' + data.image };
+  }
+
+  // ---------- loading screen ----------
+  const spEl = document.getElementById('splash');
+  const spRing = document.getElementById('ringFill');
+  const spMsg = document.getElementById('splashMsg');
+  const RING = 2 * Math.PI * 54;
+  const STAGES = [[0, 'Starting PanuAi'], [0.35, 'Preparing voice and chat'], [0.75, 'Almost ready']];
+  let spReal = 0, spNote = '';
+  function paintRing(p) { spRing.style.strokeDashoffset = String(RING * (1 - Math.min(1, p))); }
+  // Fills the ring over about 2.4 seconds with friendly stage messages; real progress can push it further.
+  function runSplash(ms) {
+    return new Promise(resolve => {
+      const t0 = performance.now();
+      (function tick(now) {
+        const t = Math.min(1, (now - t0) / ms);
+        const p = Math.max(1 - Math.pow(1 - t, 2.2), spReal) * 0.96;
+        paintRing(p);
+        let label = STAGES[0][1];
+        STAGES.forEach(s => { if (p >= s[0]) label = s[1]; });
+        spMsg.textContent = spNote || label;
+        if (t < 1) requestAnimationFrame(tick); else resolve();
+      })(t0);
+    });
+  }
+  function finishSplash() {
+    paintRing(1);
+    spMsg.textContent = 'Ready';
+    setTimeout(() => {
+      spEl.classList.add('done');
+      setTimeout(() => { spEl.hidden = true; }, 650);
+    }, 350);
+  }
+
+  // ---------- Astra 1.0 update news ----------
+  const ICONS = {
+    wave: '<path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 11v2"/>',
+    speaker: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/>',
+    spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17v4M17 19h4"/>',
+    phone: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+    plug: '<path d="M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-8 8"/>',
+    shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'
+  };
+  const TINTS = ['#eabdc3', '#f8e7be', '#d3c5db', '#9cd1c5', '#baced9'];
+  const NEWS_ITEMS = [
+    ['wave', 'Talk with PanuAi', 'Tap Start voice for a hands-free conversation. PanuAi listens, answers out loud and keeps the conversation going.'],
+    ['image', 'Make pictures', 'Say make or generate, like “make an image of a mountain at sunrise”, and PanuAi creates it.'],
+    ['phone', 'Works offline', 'Download the offline AI once and PanuAi keeps answering without internet, or when the online service is busy. Turn on “On-device AI first” in your profile menu and no limit can ever stop you.'],
+    ['shield', 'Sign in with Google', 'Switch to another account any time from your profile menu.'],
+    ['spark', 'A fresh new look', 'A new logo, a calmer loading screen and a glowing message box.']
+  ];
+  const VOICE_HELP = 'Voice chat needs a browser with speech recognition, such as Chrome, Edge or Safari. Typing works everywhere.';
+  const newsEl = document.getElementById('news');
+  const nlist = document.getElementById('nlist');
+  NEWS_ITEMS.forEach((it, i) => {
+    const li = document.createElement('li');
+    li.style.animationDelay = (0.1 + i * 0.08) + 's';
+    const ic = document.createElement('div');
+    ic.className = 'nic';
+    ic.style.background = TINTS[i % TINTS.length];
+    ic.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[it[0]] + '</svg>';
+    const tx = document.createElement('div');
+    const b = document.createElement('b');
+    b.textContent = it[1];
+    const d = document.createElement('span');
+    d.className = 'nd';
+    d.textContent = it[2];
+    tx.append(b, d);
+    li.append(ic, tx);
+    nlist.appendChild(li);
+  });
+  function showNews() {
+    appEl.inert = true;
+    newsEl.hidden = false;
+    newsEl.scrollTop = 0;
+  }
+  function enterChat(focus) {
+    newsEl.hidden = true;
+    appEl.inert = false;
+    if (typeof onEnterChat === 'function') onEnterChat();
+    if (focus) input.focus();
+  }
+  document.getElementById('newsChat').addEventListener('click', () => enterChat(true));
+  document.getElementById('newsVoice').addEventListener('click', () => {
+    enterChat(false);
+    openVoice(); // runs inside the click so the browser allows the microphone
+  });
+
+  let signedIn = false;
+  function onEnterChat() {
+    let seen = false;
+    try { seen = localStorage.getItem('panuai.tip') === '1'; localStorage.setItem('panuai.tip', '1'); } catch (e) {}
+    if (signedIn && !hasLocal() && !seen) addMessage('Tip: so PanuAi keeps working without internet or when the online AI is busy, tap your profile picture and choose “Download offline AI”. You only need to do this once per device.', 'bot');
+  }
+
+  (function () {
+    const m = /url\(["']?(.*?)["']?\)\s*$/.exec(getComputedStyle(document.documentElement).getPropertyValue('--logo').trim());
+    if (m) { const l = document.createElement('link'); l.rel = 'icon'; l.href = m[1]; document.head.appendChild(l); }
+  })();
+
+  boot();
+</script>
+</body>
+</html>
